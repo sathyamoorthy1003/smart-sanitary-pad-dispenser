@@ -289,6 +289,7 @@ void ensureWifiConnected() {
 }
 
 void ensureMqttConnected() {
+  if (strlen(MQTT_HOST) == 0) return;
   if (mqttClient.connected() || WiFi.status() != WL_CONNECTED) return;
   unsigned long now = millis();
   if (now - lastMqttAttemptMs < 15000) return;
