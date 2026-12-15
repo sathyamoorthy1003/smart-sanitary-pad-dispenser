@@ -1,0 +1,39 @@
+# Dependencies
+node_modules/
+.pnp
+.pnp.js
+
+# Environment variables
+.env
+.env.local
+.env.development.local
+.env.test.local
+.env.production.local
+backend/.env
+frontend/.env
+frontend/.env.local
+esp32-firmware/include/config.h
+esp32-firmware/esp32_dispenser/config.h
+
+# Build outputs
+dist/
+build/
+.next/
+out/
+.pio/
+
+# Logs & runtime
+logs/
+*.log
+npm-debug.log*
+yarn-debug.log*
+prisma/dev.db*
+mosquitto/data/
+mosquitto/log/
+
+# OS & IDE
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
+coverage/

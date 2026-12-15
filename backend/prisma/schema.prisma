@@ -1,0 +1,511 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+// =========================================================
+// 1 & 2. ADMIN USERS, ROLES & PERMISSIONS (RBAC)
+// =========================================================
+
+enum RoleCode {
+  SUPER_ADMIN
+  DEVICE_MANAGER
+  ACCOUNTANT
+}
+
+model Role {
+  id          String           @id @default(cuid())
+  code        RoleCode         @unique
+  name        String
+  description String?
+  users       AdminUser[]
+  permissions RolePermission[]
+  createdAt   DateTime         @default(now()) @map("created_at")
+  updatedAt   DateTime         @updatedAt @map("updated_at")
+
+  @@map("roles")
+}
+
+model Permission {
+  id          String           @id @default(cuid())
+  key         String           @unique // e.g., "devices:write", "prices:write", "reports:export"
+  description String?
+  roles       RolePermission[]
+  createdAt   DateTime         @default(now()) @map("created_at")
+
+  @@map("permissions")
+}
+
+model RolePermission {
+  roleId       String     @map("role_id")
+  permissionId String     @map("permission_id")
+  role         Role       @relation(fields: [roleId], references: [id], onDelete: Cascade)
+  permission   Permission @relation(fields: [permissionId], references: [id], onDelete: Cascade)
+
+  @@id([roleId, permissionId])
+  @@map("role_permissions")
+}
+
+model AdminUser {
+  id           String             @id @default(cuid())
+  email        String             @unique
+  fullName     String             @map("full_name")
+  passwordHash String             @map("password_hash")
+  phone        String?
+  isActive     Boolean            @default(true) @map("is_active")
+  roleId       String             @map("role_id")
+  role         Role               @relation(fields: [roleId], references: [id])
+  assignedDevices DeviceAssignment[]
+  priceChanges DevicePrice[]
+  refills      InventoryRefillLog[]
+  auditLogs    AuditLog[]
+  refundsInitiated RefundRecord[]
+  notificationsRead Notification[] @relation("NotificationReadBy")
+  lastLoginAt  DateTime?          @map("last_login_at")
+  createdAt    DateTime           @default(now()) @map("created_at")
+  updatedAt    DateTime           @updatedAt @map("updated_at")
+
+  @@index([roleId])
+  @@map("admin_users")
+}
+
+// =========================================================
+// 3 & 4. DEVICES & CREDENTIALS
+// =========================================================
+
+enum DeviceOperationalStatus {
+  ONLINE
+  OFFLINE
+  IDLE
+  PAYMENT_PENDING
+  DISPENSING
+  DISPENSED
+  DISPENSING_FAILED
+  MAINTENANCE_REQUIRED
+  RETIRED
+}
+
+model Device {
+  id                 String                  @id @default(cuid())
+  deviceCode         String                  @unique @map("device_code") // e.g. SPD001
+  name               String
+  location           String
+  floorOrZone        String?                 @map("floor_or_zone")
+  latitude           Float?
+  longitude          Float?
+  isActive           Boolean                 @default(true) @map("is_active")
+  isOnline           Boolean                 @default(false) @map("is_online")
+  status             DeviceOperationalStatus @default(OFFLINE)
+  entryQrUrl         String?                 @map("entry_qr_url")
+  firmwareVersion    String?                 @map("firmware_version")
+  wifiSsid           String?                 @map("wifi_ssid")
+  wifiRssi           Int?                    @map("wifi_rssi")
+  lastSeenAt         DateTime?               @map("last_seen_at")
+  productId          String                  @map("product_id")
+  product            Product                 @relation(fields: [productId], references: [id])
+  credentials        DeviceCredential[]
+  priceHistory       DevicePrice[]
+  qrSessions         QrPaymentSession[]
+  transactions       PaymentTransaction[]
+  dispensingCommands DispensingCommand[]
+  dispensingEvents   DispensingEvent[]
+  telemetryLogs      DeviceTelemetry[]
+  inventory          Inventory?
+  notifications      Notification[]
+  assignments        DeviceAssignment[]
+  createdAt          DateTime                @default(now()) @map("created_at")
+  updatedAt          DateTime                @updatedAt @map("updated_at")
+
+  @@index([deviceCode])
+  @@index([status])
+  @@index([isOnline, isActive])
+  @@map("devices")
+}
+
+model DeviceAssignment {
+  userId     String    @map("user_id")
+  deviceId   String    @map("device_id")
+  user       AdminUser @relation(fields: [userId], references: [id], onDelete: Cascade)
+  device     Device    @relation(fields: [deviceId], references: [id], onDelete: Cascade)
+  assignedAt DateTime  @default(now()) @map("assigned_at")
+
+  @@id([userId, deviceId])
+  @@map("device_assignments")
+}
+
+model DeviceCredential {
+  id             String    @id @default(cuid())
+  deviceId       String    @map("device_id")
+  device         Device    @relation(fields: [deviceId], references: [id], onDelete: Cascade)
+  clientKey      String    @unique @map("client_key")
+  secretHash     String    @map("secret_hash")
+  hmacSecretEnc  String?   @map("hmac_secret_enc") // Used for signing ESP32 HMAC payloads
+  isRevoked      Boolean   @default(false) @map("is_revoked")
+  revokedAt      DateTime? @map("revoked_at")
+  revokedReason  String?   @map("revoked_reason")
+  lastUsedAt     DateTime? @map("last_used_at")
+  createdAt      DateTime  @default(now()) @map("created_at")
+
+  @@index([deviceId, isRevoked])
+  @@map("device_credentials")
+}
+
+// =========================================================
+// 5 & 6. PRODUCTS & DEVICE PRICES
+// =========================================================
+
+model Product {
+  id          String       @id @default(cuid())
+  sku         String       @unique
+  name        String
+  description String?
+  unitLabel   String       @default("1 Pad") @map("unit_label")
+  defaultPricePaise Int    @map("default_price_paise") // Stored in paise (e.g. 1000 = ₹10.00)
+  isActive    Boolean      @default(true) @map("is_active")
+  devices     Device[]
+  transactions PaymentTransaction[]
+  createdAt   DateTime     @default(now()) @map("created_at")
+  updatedAt   DateTime     @updatedAt @map("updated_at")
+
+  @@map("products")
+}
+
+model DevicePrice {
+  id            String     @id @default(cuid())
+  deviceId      String     @map("device_id")
+  device        Device     @relation(fields: [deviceId], references: [id], onDelete: Cascade)
+  pricePaise    Int        @map("price_paise") // Authoritative price in paise
+  currency      String     @default("INR")
+  effectiveFrom DateTime   @default(now()) @map("effective_from")
+  effectiveTo   DateTime?  @map("effective_to")
+  isCurrent     Boolean    @default(true) @map("is_current")
+  updatedById   String?    @map("updated_by_id")
+  updatedBy     AdminUser? @relation(fields: [updatedById], references: [id])
+  reason        String?
+  createdAt     DateTime   @default(now()) @map("created_at")
+
+  @@index([deviceId, isCurrent])
+  @@map("device_prices")
+}
+
+// =========================================================
+// 7, 8 & 9. QR SESSIONS, TRANSACTIONS & WEBHOOKS
+// =========================================================
+
+enum PaymentStatus {
+  CREATED
+  PAYMENT_PENDING
+  PAID
+  PAYMENT_FAILED
+  EXPIRED
+  REFUND_PENDING
+  REFUNDED
+}
+
+enum QrSessionStatus {
+  ACTIVE
+  PAID
+  EXPIRED
+  CANCELLED
+}
+
+model QrPaymentSession {
+  id                String              @id @default(cuid())
+  sessionToken      String              @unique @map("session_token")
+  deviceId          String              @map("device_id")
+  device            Device              @relation(fields: [deviceId], references: [id])
+  amountPaise       Int                 @map("amount_paise")
+  currency          String              @default("INR")
+  razorpayOrderId   String?             @unique @map("razorpay_order_id")
+  razorpayQrId      String?             @unique @map("razorpay_qr_id")
+  razorpayQrImage   String?             @map("razorpay_qr_image")
+  upiIntentUrl      String?             @map("upi_intent_url")
+  status            QrSessionStatus     @default(ACTIVE)
+  expiresAt         DateTime            @map("expires_at")
+  completedAt       DateTime?           @map("completed_at")
+  transaction       PaymentTransaction?
+  createdAt         DateTime            @default(now()) @map("created_at")
+  updatedAt         DateTime            @updatedAt @map("updated_at")
+
+  @@index([deviceId, status])
+  @@index([expiresAt])
+  @@map("qr_payment_sessions")
+}
+
+model PaymentTransaction {
+  id                   String              @id @default(cuid())
+  transactionRef       String              @unique @map("transaction_ref") // e.g. TXN-SPD001-...
+  qrSessionId          String?             @unique @map("qr_session_id")
+  qrSession            QrPaymentSession?   @relation(fields: [qrSessionId], references: [id])
+  deviceId             String              @map("device_id")
+  device               Device              @relation(fields: [deviceId], references: [id])
+  productId            String              @map("product_id")
+  product              Product             @relation(fields: [productId], references: [id])
+  productNameSnapshot  String              @map("product_name_snapshot") // Preserved even if product/price changes
+  amountPaise          Int                 @map("amount_paise")
+  currency             String              @default("INR")
+  razorpayOrderId      String              @unique @map("razorpay_order_id")
+  razorpayPaymentId    String?             @unique @map("razorpay_payment_id")
+  razorpaySignature    String?             @map("razorpay_signature")
+  paymentMethod        String?             @map("payment_method") // upi, card, wallet, netbanking
+  status               PaymentStatus       @default(CREATED)
+  paidAt               DateTime?           @map("paid_at")
+  failureReason        String?             @map("failure_reason")
+  reconciliationNeeded Boolean             @default(false) @map("reconciliation_needed")
+  dispensingCommand    DispensingCommand?
+  dispensingEvents     DispensingEvent[]
+  refunds              RefundRecord[]
+  createdAt            DateTime            @default(now()) @map("created_at")
+  updatedAt            DateTime            @updatedAt @map("updated_at")
+
+  @@index([deviceId, createdAt])
+  @@index([status, createdAt])
+  @@index([reconciliationNeeded])
+  @@map("payment_transactions")
+}
+
+model RazorpayWebhookEvent {
+  id              String    @id @default(cuid())
+  razorpayEventId String    @unique @map("razorpay_event_id") // x-razorpay-event-id or derived unique key
+  eventType       String    @map("event_type")
+  razorpayOrderId String?   @map("razorpay_order_id")
+  razorpayPaymentId String? @map("razorpay_payment_id")
+  signatureValid  Boolean   @map("signature_valid")
+  processed       Boolean   @default(false)
+  processingNote  String?   @map("processing_note")
+  payload         Json
+  receivedAt      DateTime  @default(now()) @map("received_at")
+  processedAt     DateTime? @map("processed_at")
+
+  @@index([eventType, receivedAt])
+  @@index([razorpayOrderId])
+  @@map("razorpay_webhook_events")
+}
+
+// =========================================================
+// 10, 11 & 12. DISPENSING COMMANDS, EVENTS & TELEMETRY
+// =========================================================
+
+enum DispenseCommandStatus {
+  QUEUED
+  DISPATCHED
+  ACKNOWLEDGED
+  DISPENSING_STARTED
+  DISPENSED_CONFIRMED
+  DISPENSED_COLLECTION_NOT_CONFIRMED
+  FAILED
+  EXPIRED
+  CANCELLED
+}
+
+enum DispenseEventType {
+  COMMAND_DISPATCHED
+  COMMAND_ACKNOWLEDGED
+  DISPENSING_STARTED
+  DISPENSING_COMPLETED
+  PRODUCT_DETECTED_AT_CHUTE
+  COLLECTION_NOT_CONFIRMED
+  DISPENSING_FAILED
+  SENSOR_ERROR
+  MOTOR_ERROR
+}
+
+model DispensingCommand {
+  id                  String                @id @default(cuid())
+  messageId           String                @unique @map("message_id")
+  transactionId       String                @unique @map("transaction_id") // 1-to-1 prevents duplicate dispense per payment
+  transaction         PaymentTransaction    @relation(fields: [transactionId], references: [id])
+  deviceId            String                @map("device_id")
+  device              Device                @relation(fields: [deviceId], references: [id])
+  status              DispenseCommandStatus @default(QUEUED)
+  transport           String                @default("MQTT") // MQTT or HTTPS_POLL
+  sensorConfirmed     Boolean               @default(false) @map("sensor_confirmed")
+  collectionConfirmed Boolean               @default(false) @map("collection_confirmed")
+  failureReason       String?               @map("failure_reason")
+  expiresAt           DateTime              @map("expires_at")
+  dispatchedAt        DateTime?             @map("dispatched_at")
+  acknowledgedAt      DateTime?             @map("acknowledged_at")
+  completedAt         DateTime?             @map("completed_at")
+  events              DispensingEvent[]
+  createdAt           DateTime              @default(now()) @map("created_at")
+  updatedAt           DateTime              @updatedAt @map("updated_at")
+
+  @@index([deviceId, status])
+  @@index([expiresAt])
+  @@map("dispensing_commands")
+}
+
+model DispensingEvent {
+  id               String              @id @default(cuid())
+  commandId        String              @map("command_id")
+  command          DispensingCommand   @relation(fields: [commandId], references: [id], onDelete: Cascade)
+  transactionId    String              @map("transaction_id")
+  transaction      PaymentTransaction  @relation(fields: [transactionId], references: [id])
+  deviceId         String              @map("device_id")
+  device           Device              @relation(fields: [deviceId], references: [id])
+  eventType        DispenseEventType   @map("event_type")
+  irMovementDetected Boolean?          @map("ir_movement_detected")
+  irChuteDetected  Boolean?            @map("ir_chute_detected")
+  limitSwitchHit   Boolean?            @map("limit_switch_hit")
+  motorCurrentMa   Int?                @map("motor_current_ma")
+  detail           String?
+  reportedAt       DateTime            @default(now()) @map("reported_at")
+
+  @@index([deviceId, reportedAt])
+  @@index([commandId])
+  @@map("dispensing_events")
+}
+
+model DeviceTelemetry {
+  id                String   @id @default(cuid())
+  deviceId          String   @map("device_id")
+  device            Device   @relation(fields: [deviceId], references: [id], onDelete: Cascade)
+  wifiRssi          Int?     @map("wifi_rssi")
+  uptimeSeconds     Int?     @map("uptime_seconds")
+  freeHeapBytes     Int?     @map("free_heap_bytes")
+  motorHealthOk     Boolean  @default(true) @map("motor_health_ok")
+  irSensorOk        Boolean  @default(true) @map("ir_sensor_ok")
+  loadCellGrams     Float?   @map("load_cell_grams")
+  estimatedUnits    Int?     @map("estimated_units")
+  errorCode         String?  @map("error_code")
+  recordedAt        DateTime @default(now()) @map("recorded_at")
+
+  @@index([deviceId, recordedAt])
+  @@map("device_telemetry")
+}
+
+// =========================================================
+// 13. INVENTORY MANAGEMENT
+// =========================================================
+
+model Inventory {
+  id                 String               @id @default(cuid())
+  deviceId           String               @unique @map("device_id")
+  device             Device               @relation(fields: [deviceId], references: [id], onDelete: Cascade)
+  initialStock       Int                  @default(0) @map("initial_stock")
+  currentStock       Int                  @default(0) @map("current_stock")
+  capacity           Int                  @default(50)
+  lowStockThreshold  Int                  @default(10) @map("low_stock_threshold")
+  totalDispensed     Int                  @default(0) @map("total_dispensed")
+  sensorBasedStock   Boolean              @default(false) @map("sensor_based_stock")
+  lastRefilledAt     DateTime?            @map("last_refilled_at")
+  refillLogs         InventoryRefillLog[]
+  updatedAt          DateTime             @updatedAt @map("updated_at")
+
+  @@map("inventories")
+}
+
+model InventoryRefillLog {
+  id           String     @id @default(cuid())
+  inventoryId  String     @map("inventory_id")
+  inventory    Inventory  @relation(fields: [inventoryId], references: [id], onDelete: Cascade)
+  addedUnits   Int        @map("added_units")
+  previousStock Int       @map("previous_stock")
+  newStock     Int        @map("new_stock")
+  notes        String?
+  refilledById String?    @map("refilled_by_id")
+  refilledBy   AdminUser? @relation(fields: [refilledById], references: [id])
+  createdAt    DateTime   @default(now()) @map("created_at")
+
+  @@index([inventoryId, createdAt])
+  @@map("inventory_refill_logs")
+}
+
+// =========================================================
+// 14, 15 & 16. NOTIFICATIONS, AUDIT LOGS & REFUNDS
+// =========================================================
+
+enum NotificationSeverity {
+  INFO
+  SUCCESS
+  WARNING
+  CRITICAL
+}
+
+enum NotificationType {
+  PAYMENT_SUCCESS
+  PAYMENT_FAILED
+  DISPENSING_COMPLETED
+  DISPENSING_FAILED
+  DEVICE_OFFLINE
+  DEVICE_ONLINE
+  LOW_INVENTORY
+  OUT_OF_STOCK
+  DISPENSING_UNCONFIRMED
+  RECONCILIATION_REQUIRED
+  REFUND_UPDATE
+}
+
+model Notification {
+  id        String               @id @default(cuid())
+  type      NotificationType
+  severity  NotificationSeverity @default(INFO)
+  title     String
+  message   String
+  deviceId  String?              @map("device_id")
+  device    Device?              @relation(fields: [deviceId], references: [id], onDelete: SetNull)
+  metadata  Json?
+  isRead    Boolean              @default(false) @map("is_read")
+  readById  String?              @map("read_by_id")
+  readBy    AdminUser?           @relation("NotificationReadBy", fields: [readById], references: [id])
+  readAt    DateTime?            @map("read_at")
+  createdAt DateTime             @default(now()) @map("created_at")
+
+  @@index([isRead, createdAt])
+  @@index([deviceId, createdAt])
+  @@map("notifications")
+}
+
+model AuditLog {
+  id         String     @id @default(cuid())
+  actorId    String?    @map("actor_id")
+  actor      AdminUser? @relation(fields: [actorId], references: [id])
+  actorEmail String?    @map("actor_email")
+  action     String     // e.g. DEVICE_CREATED, PRICE_UPDATED, CREDENTIAL_REVOKED, REFUND_INITIATED
+  entityType String     @map("entity_type")
+  entityId   String?    @map("entity_id")
+  ipAddress  String?    @map("ip_address")
+  details    Json?
+  createdAt  DateTime   @default(now()) @map("created_at")
+
+  @@index([action, createdAt])
+  @@index([entityType, entityId])
+  @@map("audit_logs")
+}
+
+enum RefundStatus {
+  PENDING
+  PROCESSED
+  FAILED
+}
+
+model RefundRecord {
+  id               String             @id @default(cuid())
+  transactionId    String             @map("transaction_id")
+  transaction      PaymentTransaction @relation(fields: [transactionId], references: [id])
+  razorpayRefundId String?            @unique @map("razorpay_refund_id")
+  amountPaise      Int                @map("amount_paise")
+  reason           String
+  status           RefundStatus       @default(PENDING)
+  initiatedById    String?            @map("initiated_by_id")
+  initiatedBy      AdminUser?         @relation(fields: [initiatedById], references: [id])
+  processedAt      DateTime?          @map("processed_at")
+  createdAt        DateTime           @default(now()) @map("created_at")
+  updatedAt        DateTime           @updatedAt @map("updated_at")
+
+  @@index([transactionId])
+  @@map("refund_records")
+}
+
+model SystemSetting {
+  key         String   @id
+  value       String
+  description String?
+  updatedAt   DateTime @updatedAt @map("updated_at")
+
+  @@map("system_settings")
+}

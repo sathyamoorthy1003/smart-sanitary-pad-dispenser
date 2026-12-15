@@ -1,0 +1,37 @@
+#pragma once
+
+// Copy this file to config.h and fill in your provisioned credentials.
+// NEVER commit config.h to version control.
+
+#define WIFI_SSID "YOUR_WIFI_SSID"
+#define WIFI_PASSWORD "YOUR_WIFI_PASSWORD"
+
+// Cloud Backend HTTPS Endpoint (no trailing slash)
+#define BACKEND_BASE_URL "https://api.your-domain.com"
+
+// MQTT Broker Configuration (use TLS port 8883 in production)
+#define MQTT_HOST "mqtt.your-domain.com"
+#define MQTT_PORT 8883
+#define MQTT_USE_TLS true
+#define MQTT_USERNAME "spd_device"
+#define MQTT_PASSWORD "replace_with_mqtt_password"
+
+// Unique Dispenser Identity & Provisioned Credentials (from Admin Dashboard)
+#define DEVICE_CODE "SPD001"
+#define DEVICE_CLIENT_KEY "esp32_spd001_xxxxxxxxxxxx"
+#define DEVICE_SECRET "replace_with_raw_device_secret"
+#define DEVICE_HMAC_SECRET "replace_with_hex_hmac_secret"
+#define FIRMWARE_VERSION "1.0.0"
+
+// GPIO Pin Assignments
+#define PIN_MOTOR_RELAY       26  // Active-HIGH relay/MOSFET driving spiral motor
+#define PIN_IR_MOVEMENT       25  // IR break-beam sensor below dispensing spiral (LOW = beam broken)
+#define PIN_IR_CHUTE          27  // IR sensor at customer collection chute (LOW = pad detected at chute)
+#define PIN_LIMIT_SWITCH      32  // Motor cam home/revolution limit switch (LOW = hit)
+#define PIN_STATUS_LED        2   // Built-in status LED
+
+// Timing Constants (ms)
+#define HEARTBEAT_INTERVAL_MS    30000
+#define HTTPS_POLL_INTERVAL_MS   5000
+#define MOTOR_TIMEOUT_MS         8000
+#define CHUTE_WAIT_TIMEOUT_MS    5000
