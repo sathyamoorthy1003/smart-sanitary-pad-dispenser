@@ -255,64 +255,37 @@ void onMqttMessage(char* topic, byte* payload, unsigned int length) {
   executeAuthorizedDispense(doc);
 }
 
-void onWiFiEvent(WiFiEvent_t event, WiFiEventInfo_t info) {
-  switch (event) {
-    case ARDUINO_EVENT_WIFI_STA_CONNECTED:
-      Serial.printf("\n[WIFI-EVT] Associated to %s (ch=%d)\n", WIFI_SSID, WiFi.channel());
-      break;
-    case ARDUINO_EVENT_WIFI_STA_GOT_IP:
-      wifiConnecting = false;
-      Serial.print("\n[WIFI-EVT] Connected! IP: ");
-      Serial.print(WiFi.localIP());
-      Serial.printf(" | RSSI: %d dBm | BSSID: %s\n", WiFi.RSSI(), WiFi.BSSIDstr().c_str());
-      break;
-    case ARDUINO_EVENT_WIFI_STA_DISCONNECTED:
-      wifiConnecting = false;
-      Serial.printf("\n[WIFI-EVT] Disconnected, reason=%d (status=%d)\n",
-                    info.wifi_sta_disconnected.reason, WiFi.status());
-      break;
-    default:
-      break;
-  }
-}
-
-void initWifiOnce() {
-  if (wifiEventRegistered) return;
-  wifiEventRegistered = true;
-
-  WiFi.onEvent(onWiFiEvent);
-  WiFi.persistent(false);
-  WiFi.mode(WIFI_STA);
-  WiFi.setSleep(false);
-  WiFi.setAutoReconnect(true);
-  WiFi.setScanMethod(WIFI_ALL_CHANNEL_SCAN);
-  WiFi.setSortMethod(WIFI_CONNECT_AP_BY_SIGNAL);
-
+void connectWifiSimple() {
+  Serial.println();
   Serial.printf("[WIFI] Connecting to %s...\n", WIFI_SSID);
-  wifiConnecting = true;
-  lastWifiAttemptMs = millis();
+  WiFi.mode(WIFI_STA);
+  WiFi.setAutoReconnect(true);
   WiFi.begin(WIFI_SSID, WIFI_PASSWORD);
+
+  unsigned long startMs = millis();
+  while (WiFi.status() != WL_CONNECTED && (millis() - startMs < 20000)) {
+    delay(500);
+    Serial.print(".");
+  }
+  Serial.println();
+
+  if (WiFi.status() == WL_CONNECTED) {
+    Serial.println("[WIFI] Connected Successfully!");
+    Serial.print("[WIFI] IP Address: ");
+    Serial.println(WiFi.localIP());
+    Serial.printf("[WIFI] Signal Strength: %d dBm\n", WiFi.RSSI());
+  } else {
+    Serial.println("[WIFI] Initial connect timed out; loop() will reconnect.");
+  }
 }
 
-// Non-blocking Wi-Fi monitor: never interrupts an active handshake or freezes loop()
 void ensureWifiConnected() {
-  initWifiOnce();
-  if (WiFi.status() == WL_CONNECTED) {
-    wifiConnecting = false;
-    return;
-  }
+  if (WiFi.status() == WL_CONNECTED) return;
   unsigned long now = millis();
-  if (wifiConnecting && (now - lastWifiAttemptMs < 20000)) {
-    return;
-  }
-  if (now - lastWifiAttemptMs < 20000) {
-    return;
-  }
+  if (now - lastWifiAttemptMs < 5000) return;
   lastWifiAttemptMs = now;
-  wifiConnecting = true;
-  Serial.printf("[WIFI] Reconnecting to %s (prev status=%d)...\n", WIFI_SSID, WiFi.status());
-  WiFi.disconnect(false, false);
-  WiFi.begin(WIFI_SSID, WIFI_PASSWORD);
+  Serial.println("[WIFI] Disconnected! Reconnecting...");
+  WiFi.reconnect();
 }
 
 void ensureMqttConnected() {
@@ -400,7 +373,7 @@ void setup() {
   pinMode(PIN_STATUS_LED, OUTPUT);
 
   nvs.begin("spd_txns", false);
-  initWifiOnce();
+  connectWifiSimple();
   configTime(0, 0, "pool.ntp.org", "time.nist.gov");
 
 #if MQTT_USE_TLS
