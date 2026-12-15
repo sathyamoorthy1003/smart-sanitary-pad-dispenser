@@ -44,6 +44,8 @@ const ROLE_PERMISSION_MAP: Record<RoleCode, string[]> = {
     'devices:read',
     'prices:read',
     'transactions:read',
+    'dispensing:read',
+    'inventory:read',
     'refunds:write',
     'analytics:read',
     'reports:export',
@@ -115,6 +117,27 @@ async function main() {
       fullName: 'System Super Administrator',
       passwordHash,
       roleId: superAdminRole.id,
+      isActive: true,
+    },
+  });
+
+  // Dedicated read-only reviewer/accountant test login for gateway verification
+  const accountantRole = await prisma.role.findUniqueOrThrow({ where: { code: RoleCode.ACCOUNTANT } });
+  const reviewerEmail = process.env.REVIEWER_ADMIN_EMAIL || 'reviewer@spddispenser.com';
+  const reviewerPassword = process.env.REVIEWER_ADMIN_PASSWORD || 'Review@123456';
+  const reviewerHash = await bcrypt.hash(reviewerPassword, 12);
+
+  await prisma.adminUser.upsert({
+    where: { email: reviewerEmail },
+    update: {
+      roleId: accountantRole.id,
+      isActive: true,
+    },
+    create: {
+      email: reviewerEmail,
+      fullName: 'Razorpay Verification Reviewer',
+      passwordHash: reviewerHash,
+      roleId: accountantRole.id,
       isActive: true,
     },
   });

@@ -15,6 +15,53 @@ import {
 const router = Router();
 
 /**
+ * Public product catalog & live dispenser pricing for storefront/compliance verification.
+ */
+router.get('/public/catalog', async (_req, res, next) => {
+  try {
+    const products = await prisma.product.findMany({
+      orderBy: { defaultPricePaise: 'asc' },
+      include: {
+        devices: {
+          where: { isActive: true, status: { not: DeviceOperationalStatus.RETIRED } },
+          select: { id: true, deviceCode: true, location: true },
+          take: 1,
+        },
+      },
+    });
+
+    const items = await Promise.all(
+      products.map(async (product) => {
+        const linkedDevice = product.devices[0] || null;
+        let pricePaise = product.defaultPricePaise;
+        let currency = 'INR';
+        if (linkedDevice) {
+          const authPrice = await getAuthoritativeDevicePricePaise(linkedDevice.id);
+          pricePaise = authPrice.pricePaise;
+          currency = authPrice.currency;
+        }
+        return {
+          id: product.id,
+          sku: product.sku,
+          name: product.name,
+          description: product.description,
+          unitLabel: product.unitLabel,
+          pricePaise,
+          priceInr: Number((pricePaise / 100).toFixed(2)),
+          currency,
+          sampleDeviceCode: linkedDevice?.deviceCode ?? null,
+          sampleLocation: linkedDevice?.location ?? null,
+        };
+      })
+    );
+
+    res.json({ products: items });
+  } catch (err) {
+    next(err);
+  }
+});
+
+/**
  * Customer scan landing info: returns device location, product, and authoritative current price.
  */
 router.get('/public/devices/:deviceCode', async (req, res, next) => {
