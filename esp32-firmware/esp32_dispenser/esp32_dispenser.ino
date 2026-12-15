@@ -74,7 +74,7 @@ void markTransactionProcessed(const String& transactionId) {
 bool sendHttpsPost(const String& path, const String& jsonBody, String* outResp = nullptr) {
   if (WiFi.status() != WL_CONNECTED) return false;
   HTTPClient http;
-  http.setTimeout(5000);
+  http.setTimeout(12000);
   http.setReuse(false);
   String url = String(BACKEND_BASE_URL) + path;
   if (url.startsWith("https://")) {
@@ -333,7 +333,7 @@ void sendHeartbeat() {
 void pollPendingCommandsHttps() {
   if (WiFi.status() != WL_CONNECTED || motorBusy) return;
   HTTPClient http;
-  http.setTimeout(4000);
+  http.setTimeout(12000);
   http.setReuse(false);
   String url = String(BACKEND_BASE_URL) + "/api/esp32/commands/pending";
   if (url.startsWith("https://")) {
