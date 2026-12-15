@@ -24,17 +24,17 @@ import { apiFetch, clearAuthToken, getAuthToken, getStoredUser, StoredUser } fro
 import { createAdminSocket } from '@/lib/socket';
 
 const NAV_ITEMS = [
-  { href: '/dashboard', label: 'Overview', icon: LayoutDashboard },
-  { href: '/dashboard/devices', label: 'Device Management', icon: Cpu },
-  { href: '/dashboard/qr-codes', label: 'QR Code Management', icon: QrCode },
-  { href: '/dashboard/pricing', label: 'Price Management', icon: Tag },
-  { href: '/dashboard/transactions', label: 'Payment Transactions', icon: CreditCard },
-  { href: '/dashboard/dispensing', label: 'Dispensing History', icon: Activity },
-  { href: '/dashboard/analytics', label: 'Revenue & Analytics', icon: BarChart3 },
-  { href: '/dashboard/reports', label: 'Reports & Downloads', icon: FileDown },
-  { href: '/dashboard/notifications', label: 'Notifications', icon: Bell },
-  { href: '/dashboard/users', label: 'User Management', icon: Users },
-  { href: '/dashboard/settings', label: 'Settings', icon: Settings },
+  { href: '/dashboard', label: 'Overview', icon: LayoutDashboard, permission: 'overview:read' },
+  { href: '/dashboard/devices', label: 'Device Management', icon: Cpu, permission: 'devices:read' },
+  { href: '/dashboard/qr-codes', label: 'QR Code Management', icon: QrCode, permission: 'devices:read' },
+  { href: '/dashboard/pricing', label: 'Price Management', icon: Tag, permission: 'prices:read' },
+  { href: '/dashboard/transactions', label: 'Payment Transactions', icon: CreditCard, permission: 'transactions:read' },
+  { href: '/dashboard/dispensing', label: 'Dispensing History', icon: Activity, permission: 'dispensing:read' },
+  { href: '/dashboard/analytics', label: 'Revenue & Analytics', icon: BarChart3, permission: 'analytics:read' },
+  { href: '/dashboard/reports', label: 'Reports & Downloads', icon: FileDown, permission: 'reports:export' },
+  { href: '/dashboard/notifications', label: 'Notifications', icon: Bell, permission: 'notifications:read' },
+  { href: '/dashboard/users', label: 'User Management', icon: Users, permission: 'users:read' },
+  { href: '/dashboard/settings', label: 'Settings', icon: Settings, permission: 'settings:read' },
 ];
 
 export default function DashboardLayout({ children }: { children: React.ReactNode }) {
@@ -64,7 +64,11 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
       setUnreadCount((c) => c + 1);
     });
 
-    return () => {
+    const visibleNavItems = user?.permissions?.length
+    ? NAV_ITEMS.filter((item) => user.permissions.includes(item.permission))
+    : NAV_ITEMS;
+
+  return () => {
       socket.disconnect();
     };
   }, [router]);
@@ -73,6 +77,10 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
     clearAuthToken();
     router.push('/login');
   }
+
+  const visibleNavItems = user?.permissions?.length
+    ? NAV_ITEMS.filter((item) => user.permissions.includes(item.permission))
+    : NAV_ITEMS;
 
   return (
     <div className="min-h-screen bg-slate-50 flex">
@@ -109,13 +117,17 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
         </div>
 
         <nav className="flex-1 overflow-y-auto px-3 py-4 space-y-1">
-          {NAV_ITEMS.map((item) => {
+          {visibleNavItems.map((item) => {
             const active =
               item.href === '/dashboard'
                 ? pathname === '/dashboard'
                 : pathname.startsWith(item.href);
             const Icon = item.icon;
-            return (
+            const visibleNavItems = user?.permissions?.length
+    ? NAV_ITEMS.filter((item) => user.permissions.includes(item.permission))
+    : NAV_ITEMS;
+
+  return (
               <Link
                 key={item.href}
                 href={item.href}

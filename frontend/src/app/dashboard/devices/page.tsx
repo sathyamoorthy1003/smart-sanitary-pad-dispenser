@@ -12,7 +12,7 @@ import {
   Wifi,
   WifiOff,
 } from 'lucide-react';
-import { apiFetch } from '@/lib/api';
+import { apiFetch, getStoredUser } from '@/lib/api';
 import { createAdminSocket } from '@/lib/socket';
 import { formatInrFromPaise, formatLocalDateTime } from '@/lib/format';
 import { StatusBadge } from '@/components/ui/StatusBadge';
@@ -73,6 +73,15 @@ export default function DevicesPage() {
   const [refillUnits, setRefillUnits] = useState(25);
   const [refillNotes, setRefillNotes] = useState('');
   const [error, setError] = useState<string | null>(null);
+  const [permissions, setPermissions] = useState<string[]>([]);
+
+  useEffect(() => {
+    setPermissions(getStoredUser()?.permissions || []);
+  }, []);
+
+  const canWriteDevices = permissions.includes('devices:write');
+  const canManageCreds = permissions.includes('credentials:manage');
+  const canWriteInventory = permissions.includes('inventory:write');
 
   const [form, setForm] = useState({
     deviceCode: '',
@@ -201,13 +210,15 @@ export default function DevicesPage() {
             Manage ESP32 identities, live Wi-Fi telemetry, credentials, and inventory levels.
           </p>
         </div>
-        <button
-          onClick={() => setShowAdd(true)}
-          className="inline-flex items-center gap-2 rounded-xl bg-slate-900 px-4 py-2.5 text-sm font-semibold text-white hover:bg-slate-800"
-        >
-          <Plus className="h-4 w-4" />
-          Register Dispenser
-        </button>
+        {canWriteDevices && (
+          <button
+            onClick={() => setShowAdd(true)}
+            className="inline-flex items-center gap-2 rounded-xl bg-slate-900 px-4 py-2.5 text-sm font-semibold text-white hover:bg-slate-800"
+          >
+            <Plus className="h-4 w-4" />
+            Register Dispenser
+          </button>
+        )}
       </div>
 
       {newCreds && (
@@ -345,41 +356,54 @@ export default function DevicesPage() {
                     </td>
                     <td className="px-4 py-3.5">
                       <div className="flex items-center justify-end gap-1.5">
-                        <button
-                          title="Refill Inventory"
-                          onClick={() => setRefillDevice(d)}
-                          className="p-1.5 rounded-lg border border-slate-200 hover:bg-slate-100 text-slate-700"
-                        >
-                          <PackagePlus className="h-3.5 w-3.5" />
-                        </button>
-                        <button
-                          title={d.isActive ? 'Deactivate Device' : 'Activate Device'}
-                          onClick={() => toggleActive(d)}
-                          className="p-1.5 rounded-lg border border-slate-200 hover:bg-slate-100 text-slate-700"
-                        >
-                          <Power className="h-3.5 w-3.5" />
-                        </button>
-                        <button
-                          title="Rotate ESP32 Credentials"
-                          onClick={() => rotateCreds(d)}
-                          className="p-1.5 rounded-lg border border-slate-200 hover:bg-slate-100 text-slate-700"
-                        >
-                          <KeyRound className="h-3.5 w-3.5" />
-                        </button>
-                        <button
-                          title="Revoke ESP32 Credentials"
-                          onClick={() => revokeCreds(d)}
-                          className="p-1.5 rounded-lg border border-amber-200 hover:bg-amber-50 text-amber-700"
-                        >
-                          <ShieldAlert className="h-3.5 w-3.5" />
-                        </button>
-                        <button
-                          title="Retire Device"
-                          onClick={() => retireDevice(d)}
-                          className="p-1.5 rounded-lg border border-red-200 hover:bg-red-50 text-red-600"
-                        >
-                          <Trash2 className="h-3.5 w-3.5" />
-                        </button>
+                        {canWriteInventory && (
+                          <button
+                            title="Refill Inventory"
+                            onClick={() => setRefillDevice(d)}
+                            className="p-1.5 rounded-lg border border-slate-200 hover:bg-slate-100 text-slate-700"
+                          >
+                            <PackagePlus className="h-3.5 w-3.5" />
+                          </button>
+                        )}
+                        {canWriteDevices && (
+                          <button
+                            title={d.isActive ? 'Deactivate Device' : 'Activate Device'}
+                            onClick={() => toggleActive(d)}
+                            className="p-1.5 rounded-lg border border-slate-200 hover:bg-slate-100 text-slate-700"
+                          >
+                            <Power className="h-3.5 w-3.5" />
+                          </button>
+                        )}
+                        {canManageCreds && (
+                          <>
+                            <button
+                              title="Rotate ESP32 Credentials"
+                              onClick={() => rotateCreds(d)}
+                              className="p-1.5 rounded-lg border border-slate-200 hover:bg-slate-100 text-slate-700"
+                            >
+                              <KeyRound className="h-3.5 w-3.5" />
+                            </button>
+                            <button
+                              title="Revoke ESP32 Credentials"
+                              onClick={() => revokeCreds(d)}
+                              className="p-1.5 rounded-lg border border-amber-200 hover:bg-amber-50 text-amber-700"
+                            >
+                              <ShieldAlert className="h-3.5 w-3.5" />
+                            </button>
+                          </>
+                        )}
+                        {canWriteDevices && (
+                          <button
+                            title="Retire Device"
+                            onClick={() => retireDevice(d)}
+                            className="p-1.5 rounded-lg border border-red-200 hover:bg-red-50 text-red-600"
+                          >
+                            <Trash2 className="h-3.5 w-3.5" />
+                          </button>
+                        )}
+                        {!canWriteDevices && !canManageCreds && !canWriteInventory && (
+                          <span className="text-[11px] text-slate-400">Read-only</span>
+                        )}
                       </div>
                     </td>
                   </tr>

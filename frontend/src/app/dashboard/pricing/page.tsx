@@ -2,7 +2,7 @@
 
 import React, { useCallback, useEffect, useState } from 'react';
 import { History, Tag } from 'lucide-react';
-import { apiFetch } from '@/lib/api';
+import { apiFetch, getStoredUser } from '@/lib/api';
 import { formatInrFromPaise, formatLocalDateTime } from '@/lib/format';
 
 interface DeviceItem {
@@ -31,6 +31,11 @@ export default function PricingPage() {
   const [reason, setReason] = useState<string>('');
   const [history, setHistory] = useState<PriceHistoryRow[]>([]);
   const [message, setMessage] = useState<string | null>(null);
+  const [canWritePrices, setCanWritePrices] = useState(false);
+
+  useEffect(() => {
+    setCanWritePrices((getStoredUser()?.permissions || []).includes('prices:write'));
+  }, []);
 
   const loadDevices = useCallback(async () => {
     const res = await apiFetch<{ devices: DeviceItem[] }>('/api/devices');
@@ -137,10 +142,10 @@ export default function PricingPage() {
 
           <button
             type="submit"
-            disabled={!selectedDeviceId}
+            disabled={!selectedDeviceId || !canWritePrices}
             className="w-full rounded-xl bg-slate-900 px-4 py-2.5 text-sm font-semibold text-white hover:bg-slate-800 disabled:opacity-50"
           >
-            Save New Price
+            {canWritePrices ? 'Save New Price' : 'Read-Only View (Super Admin Only)'}
           </button>
         </form>
 
