@@ -177,6 +177,7 @@ export async function initiateDispenserPaymentSession(deviceCode: string) {
     sessionToken: created.qrSession.sessionToken,
     transactionId: created.transaction.id,
     transactionRef: created.transaction.transactionRef,
+    key_id: env.RAZORPAY_KEY_ID,
     order_id: order.id,
     amount: order.amount,
     currency: order.currency,
@@ -224,6 +225,7 @@ export async function createRazorpayOrder(params: {
       receipt,
     });
     return {
+      key_id: env.RAZORPAY_KEY_ID,
       order_id: order.id,
       amount: Number(order.amount),
       currency: order.currency,

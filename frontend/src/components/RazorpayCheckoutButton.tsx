@@ -14,6 +14,7 @@ declare global {
 }
 
 export interface CreateOrderResponse {
+  key_id?: string;
   order_id: string;
   amount: number;
   currency: string;
@@ -95,12 +96,6 @@ export function RazorpayCheckoutButton({
         throw new Error('Unable to load Razorpay Checkout SDK. Check your internet connection.');
       }
 
-      const keyId = process.env.NEXT_PUBLIC_RAZORPAY_KEY_ID;
-      if (!keyId) {
-        throw new Error('NEXT_PUBLIC_RAZORPAY_KEY_ID is not configured.');
-      }
-
-      // STEP 1: Create dynamic order on backend (authoritative DB price when deviceCode is passed)
       const createRes = await fetch(`${API_BASE_URL}/api/create-order`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
@@ -114,6 +109,11 @@ export function RazorpayCheckoutButton({
       const orderData = (await createRes.json()) as CreateOrderResponse & { error?: string };
       if (!createRes.ok) {
         throw new Error(orderData.error || 'Failed to initialize payment order');
+      }
+
+      const keyId = orderData.key_id || process.env.NEXT_PUBLIC_RAZORPAY_KEY_ID;
+      if (!keyId) {
+        throw new Error('Razorpay Key ID is not configured.');
       }
 
       onOrderCreated?.(orderData);

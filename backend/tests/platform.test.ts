@@ -355,6 +355,7 @@ describe('Smart Sanitary Pad Dispenser Platform — Core Workflows', () => {
 
       expect(res.status).toBe(200);
       expect(res.body).toEqual({
+        key_id: 'rzp_test_UB1GE4FRqdWH2J',
         order_id: 'order_standalone_123',
         amount: 1000,
         currency: 'INR',
