@@ -7,6 +7,7 @@ import {
   NotificationSeverity,
   NotificationType,
 } from '@prisma/client';
+import { env } from '../config/env';
 import { prisma } from '../lib/prisma';
 import { signDeviceCommandPayload } from '../lib/mqtt';
 import { emitAdminEvent } from '../lib/websocket';
@@ -14,6 +15,7 @@ import { authenticateDevice } from '../middleware/deviceAuth';
 import { validateBody } from '../middleware/validate';
 import { processDispenseFeedback } from '../services/dispenseService';
 import { createNotification } from '../services/notificationService';
+import { getAuthoritativeDevicePricePaise } from '../services/priceService';
 
 const router = Router();
 router.use(authenticateDevice);
@@ -35,7 +37,10 @@ const heartbeatSchema = z.object({
 router.post('/heartbeat', validateBody(heartbeatSchema), async (req, res) => {
   const dev = req.device!;
   const body = req.body as z.infer<typeof heartbeatSchema>;
-  const existing = await prisma.device.findUniqueOrThrow({ where: { id: dev.id } });
+  const existing = await prisma.device.findUniqueOrThrow({
+    where: { id: dev.id },
+    include: { product: true, inventory: true },
+  });
   const wasOffline = !existing.isOnline;
 
   const now = new Date();
@@ -101,7 +106,22 @@ router.post('/heartbeat', validateBody(heartbeatSchema), async (req, res) => {
     lastSeenAt: now.toISOString(),
   });
 
-  res.json({ ok: true, serverTime: now.toISOString() });
+  const { pricePaise, currency } = await getAuthoritativeDevicePricePaise(dev.id);
+  const baseUrl = env.FRONTEND_URL.split(',')[0].trim().replace(/\/$/, '');
+  const qrUrl = `${baseUrl}/pay/${encodeURIComponent(dev.deviceCode)}`;
+
+  res.json({
+    ok: true,
+    serverTime: now.toISOString(),
+    deviceCode: dev.deviceCode,
+    qrUrl,
+    productName: existing.product.name,
+    pricePaise,
+    priceInr: Number((pricePaise / 100).toFixed(2)),
+    currency,
+    isActive: existing.isActive,
+    remainingStock: existing.inventory?.currentStock ?? null,
+  });
 });
 
 /**
