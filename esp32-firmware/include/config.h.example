@@ -23,14 +23,32 @@
 #define DEVICE_HMAC_SECRET "replace_with_hex_hmac_secret"
 #define FIRMWARE_VERSION "1.0.0"
 
-// GPIO Pin Assignments
-#define PIN_MOTOR_RELAY       26  // Active-HIGH relay/MOSFET driving spiral motor
-#define PIN_IR_MOVEMENT       25  // IR break-beam sensor below dispensing spiral (LOW = beam broken)
-#define PIN_IR_CHUTE          27  // IR sensor at customer collection chute (LOW = pad detected at chute)
-#define PIN_LIMIT_SWITCH      32  // Motor cam home/revolution limit switch (LOW = hit)
-#define PIN_STATUS_LED        2   // Built-in status LED
+// L298N + Wheeltec MG513P30_12V Motor & Quadrature Encoder Pins
+#define ENA_PIN               25      // L298N ENA (PWM)
+#define IN1_PIN               26      // L298N IN1
+#define IN2_PIN               27      // L298N IN2
+#define ENC_A                 34      // Motor encoder channel A
+#define ENC_B                 35      // Motor encoder channel B
+#define COUNTS_PER_REV        1320.0f // 11 x 30 x 4 quadrature counts per output rev
+#define ENC_INVERT            false
+#define DISPENSE_REVOLUTIONS  1.0f
+#define DISPENSE_TARGET_RPM   100.0f
 
-// 1.3" I2C OLED Display (0x78 = 7-bit 0x3C, 0x7A = 7-bit 0x3D)
+// ILI9341 320x240 SPI TFT Display Pins
+#define USE_TFT_DISPLAY       true
+#define TFT_CS                5
+#define TFT_RST               4
+#define TFT_DC                2
+
+// Optional Sensors (set true and wire to non-conflicting pins if installed)
+#define USE_IR_SENSORS        false
+#define USE_LIMIT_SWITCH      false
+#define PIN_IR_MOVEMENT       13      // Optional IR break-beam sensor below spiral (LOW = beam broken)
+#define PIN_IR_CHUTE          16      // Optional IR sensor at collection chute (LOW = pad detected)
+#define PIN_LIMIT_SWITCH      32      // Optional motor cam home switch (LOW = hit)
+#define PIN_STATUS_LED        -1      // Disabled because GPIO 2 is used by TFT_DC
+
+// Optional 1.3" I2C OLED Display (0x78 = 7-bit 0x3C, 0x7A = 7-bit 0x3D)
 #define PIN_OLED_SDA          21
 #define PIN_OLED_SCL          22
 #define OLED_DRIVER_SH1106    true
